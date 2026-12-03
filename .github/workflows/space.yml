@@ -1,0 +1,28 @@
+name: website
+on:
+  push:
+    branches: [main, master]
+    paths: [app.py, requirements.txt, static/**, space/**, .github/workflows/space.yml]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload to Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "::error::ضيف HF_TOKEN في Secrets"; exit 1; fi
+          pip install -q huggingface_hub
+          mkdir site && cp -r app.py requirements.txt static site/ && cp space/Dockerfile space/README.md site/
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          user = api.whoami()["name"]
+          repo = f"{user}/azl"
+          api.create_repo(repo, repo_type="space", space_sdk="docker", exist_ok=True)
+          api.upload_folder(folder_path="site", repo_id=repo, repo_type="space")
+          print(f"::notice::الرابط: https://huggingface.co/spaces/{repo}")
+          PY
